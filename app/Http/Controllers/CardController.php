@@ -6,7 +6,9 @@ use App\Http\Requests\StoreCardRequest;
 use App\Http\Requests\UpdateCardRequest;
 use App\Models\Card;
 use App\Models\Door;
+use App\Support\CardEnrollment;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class CardController extends Controller
@@ -18,11 +20,24 @@ class CardController extends Controller
         ]);
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
+        $doors = Door::query()->orderBy('name')->get();
+        $autoEnroll = $doors->isNotEmpty() && ! $request->session()->hasOldInput('uid');
+
+        if ($autoEnroll) {
+            if ($doors->count() === 1) {
+                CardEnrollment::start($doors->first());
+            } else {
+                CardEnrollment::startMany($doors);
+            }
+        }
+
         return view('cards.form', [
             'card' => null,
-            'doors' => Door::query()->orderBy('name')->get(),
+            'doors' => $doors,
+            'autoEnroll' => $autoEnroll,
+            'enrollTtlSeconds' => CardEnrollment::TTL_SECONDS,
         ]);
     }
 
@@ -35,6 +50,8 @@ class CardController extends Controller
         ]));
 
         $card->doors()->sync($request->validated('door_ids') ?? []);
+
+        CardEnrollment::cancelMany(Door::query()->get());
 
         return redirect()->route('cards.index');
     }

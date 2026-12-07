@@ -1,31 +1,66 @@
+@php
+    $autoEnroll = $autoEnroll ?? false;
+    $enrollTtlSeconds = $enrollTtlSeconds ?? \App\Support\CardEnrollment::TTL_SECONDS;
+    $singleDoor = ! $card && $doors->count() === 1 ? $doors->first() : null;
+@endphp
+
 <x-layouts.app :title="$card ? 'Ubah kartu' : 'Tambah kartu'">
     <div class="mx-auto max-w-xl space-y-5">
         <div class="space-y-1">
             <h1 class="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{{ $card ? 'Ubah kartu' : 'Tambah kartu' }}</h1>
             <p class="text-sm text-ink-muted">
-                {{ $card ? 'Perbarui data pemilik, status aktif, atau daftar pintu yang boleh dibuka.' : 'Pindai kartu lewat reader ESP32 atau isi UID secara manual.' }}
+                {{ $card ? 'Perbarui data pemilik, status aktif, atau daftar pintu yang boleh dibuka.' : 'Tempelkan kartu pada reader RFID untuk mengisi UID otomatis, atau ketik manual.' }}
             </p>
         </div>
 
         @if (! $card && $doors->isNotEmpty())
             <section class="surface space-y-4 p-5 sm:p-6" id="enroll-panel">
                 <div class="space-y-1">
-                    <h2 class="text-base font-semibold text-ink">Scan kartu dari reader</h2>
-                    <p class="text-sm text-ink-muted">Pilih pintu, tekan Scan kartu, lalu tempelkan kartu pada reader ESP32.</p>
+                    <h2 class="text-base font-semibold text-ink">Tempelkan kartu ke reader RFID</h2>
+                    <p class="text-sm text-ink-muted">
+                        @if ($singleDoor)
+                            Mode scan langsung aktif untuk reader {{ $singleDoor->name }}. Cukup tempelkan kartu, UID akan terisi otomatis.
+                        @else
+                            Mode scan langsung aktif untuk semua reader. Cukup tempelkan kartu pada salah satu reader, atau pilih reader tertentu di bawah.
+                        @endif
+                    </p>
                 </div>
+
+                <div
+                    id="enroll-status"
+                    @class([
+                        'rounded-xl px-3.5 py-2.5 text-sm font-medium',
+                        'bg-warn-bg text-warn-text' => $autoEnroll,
+                        'hidden' => ! $autoEnroll,
+                    ])
+                >
+                    @if ($autoEnroll)
+                        @if ($singleDoor)
+                            Tempelkan kartu pada reader {{ $singleDoor->name }} (sisa {{ $enrollTtlSeconds }} detik).
+                        @else
+                            Tempelkan kartu pada reader mana saja (sisa {{ $enrollTtlSeconds }} detik).
+                        @endif
+                    @endif
+                </div>
+                <div id="enroll-status-live" role="status" aria-live="polite" class="sr-only"></div>
 
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
                     <div class="min-w-0 flex-1">
                         <label for="enroll-door-id" class="block text-sm font-medium text-ink">Reader pintu</label>
                         <select id="enroll-door-id" class="field-input mt-1.5">
+                            @if ($doors->count() > 1)
+                                <option value="">Semua reader ({{ $doors->count() }} pintu)</option>
+                            @endif
                             @foreach ($doors as $door)
                                 <option value="{{ $door->id }}">{{ $door->name }} ({{ $door->slug }})</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="flex flex-col gap-2 sm:flex-row sm:shrink-0">
-                        <button type="button" id="enroll-start-btn" class="btn-primary pressable w-full sm:w-auto">Scan kartu</button>
-                        <button type="button" id="enroll-cancel-btn" class="btn-secondary pressable hidden w-full sm:w-auto">Batal</button>
+                        <button type="button" id="enroll-start-btn" class="btn-primary pressable w-full sm:w-auto">
+                            {{ $autoEnroll ? 'Menunggu kartu…' : 'Scan kartu' }}
+                        </button>
+                        <button type="button" id="enroll-cancel-btn" @class(['btn-secondary pressable w-full sm:w-auto', 'hidden' => ! $autoEnroll])>Batal</button>
                     </div>
                 </div>
 
@@ -33,9 +68,6 @@
                     <input type="checkbox" id="enroll-auto-save" class="h-5 w-5 shrink-0 rounded border-border-input accent-ink">
                     <span>Langsung simpan ke database begitu kartu ditempel</span>
                 </label>
-
-                <div id="enroll-status" class="hidden rounded-xl px-3.5 py-2.5 text-sm font-medium"></div>
-                <div id="enroll-status-live" role="status" aria-live="polite" class="sr-only"></div>
             </section>
         @endif
 
@@ -116,6 +148,9 @@
                 const statusUrl = @json(route('cards.enroll.status'));
                 const cancelUrl = @json(route('cards.enroll.cancel'));
                 const csrfToken = @json(csrf_token());
+                const autoEnroll = @json($autoEnroll);
+                const initialDoorId = @json($singleDoor?->id);
+                const initialDoorName = @json($singleDoor ? $singleDoor->name : 'mana saja');
 
                 const doorSelect = document.getElementById('enroll-door-id');
                 const startBtn = document.getElementById('enroll-start-btn');
@@ -128,8 +163,22 @@
                 const cardForm = document.getElementById('card-form');
 
                 let pollTimer = null;
+                let isWaiting = false;
                 let activeDoorId = null;
                 let activeDoorName = '';
+                let isSubmittingForm = false;
+
+                function selectedDoorId() {
+                    return doorSelect.value === '' ? null : Number(doorSelect.value);
+                }
+
+                function waitingLabel(doorName, remainingSeconds) {
+                    const target = doorName && doorName !== 'semua reader' && doorName !== 'mana saja'
+                        ? `reader ${doorName}`
+                        : 'reader mana saja';
+
+                    return `Tempelkan kartu pada ${target} (sisa ${remainingSeconds} detik).`;
+                }
 
                 function setStatus(message, tone, announce = true) {
                     statusBox.textContent = message;
@@ -146,90 +195,67 @@
                     }
                 }
 
-                function stopPolling() {
+                function checkDoorAccessCheckbox(doorId) {
+                    if (!doorId) return;
+
+                    const checkbox = cardForm.querySelector(`input[name="door_ids[]"][value="${doorId}"]`);
+                    if (checkbox && !checkbox.checked) {
+                        checkbox.checked = true;
+                    }
+                }
+
+                function stopPolling(buttonLabel = 'Scan ulang') {
                     if (pollTimer !== null) {
                         clearInterval(pollTimer);
                         pollTimer = null;
                     }
+                    isWaiting = false;
                     startBtn.disabled = false;
-                    startBtn.textContent = 'Scan kartu';
-                    doorSelect.disabled = false;
+                    startBtn.textContent = buttonLabel;
                     cancelBtn.classList.add('hidden');
                 }
 
-                async function cancelEnrollment() {
+                function beginPolling(doorId, doorName) {
+                    if (pollTimer !== null) {
+                        clearInterval(pollTimer);
+                    }
+                    isWaiting = true;
+                    activeDoorId = doorId;
+                    activeDoorName = doorName;
+                    startBtn.disabled = true;
+                    startBtn.textContent = 'Menunggu kartu…';
+                    cancelBtn.classList.remove('hidden');
+                    pollTimer = setInterval(pollStatus, 1000);
+                }
+
+                async function cancelEnrollment({ keepalive = false } = {}) {
+                    const wasWaiting = isWaiting;
                     const doorId = activeDoorId;
                     activeDoorId = null;
-                    stopPolling();
+                    stopPolling('Scan kartu');
 
-                    if (!doorId) return;
+                    if (!wasWaiting) return;
 
                     try {
                         await fetch(cancelUrl, {
                             method: 'DELETE',
+                            keepalive,
                             headers: {
                                 'Content-Type': 'application/json',
                                 'Accept': 'application/json',
                                 'X-CSRF-TOKEN': csrfToken,
                             },
-                            body: JSON.stringify({ door_id: Number(doorId) }),
+                            body: JSON.stringify({ door_id: doorId }),
                         });
                     } catch (_) {
                         // Abaikan error jaringan saat cancel
                     }
                 }
 
-                async function pollStatus() {
-                    if (!activeDoorId) return;
-
-                    try {
-                        const res = await fetch(`${statusUrl}?door_id=${encodeURIComponent(activeDoorId)}`, {
-                            headers: { 'Accept': 'application/json' },
-                        });
-                        if (!res.ok) return;
-
-                        const data = await res.json();
-
-                        if (data.status === 'waiting') {
-                            setStatus(`Tempelkan kartu pada reader ${activeDoorName} (sisa ${data.remaining_seconds} detik).`, 'waiting', false);
-                            return;
-                        }
-
-                        if (data.status === 'captured') {
-                            activeDoorId = null;
-                            stopPolling();
-
-                            if (data.already_exists) {
-                                const holder = data.existing_holder ? ` (Pemilik: ${data.existing_holder})` : '';
-                                setStatus(`Kartu ${data.uid} sudah terdaftar di database${holder}.`, 'error');
-                                return;
-                            }
-
-                            uidInput.value = data.uid;
-                            setStatus(`Kartu ${data.uid} terbaca.`, 'success');
-
-                            if (autoSaveCheckbox.checked) {
-                                setStatus(`Kartu ${data.uid} terbaca. Menyimpan ke database…`, 'success');
-                                cardForm.requestSubmit();
-                            } else {
-                                holderInput.focus();
-                            }
-                            return;
-                        }
-
-                        activeDoorId = null;
-                        stopPolling();
-                        setStatus('Waktu scan habis. Pilih Scan kartu untuk mencoba lagi.', 'error');
-                    } catch (_) {
-                        // Biarkan polling berikutnya mencoba lagi
-                    }
-                }
-
-                startBtn.addEventListener('click', async () => {
-                    const doorId = Number(doorSelect.value);
+                async function startEnrollment() {
+                    const doorId = selectedDoorId();
                     startBtn.disabled = true;
-                    startBtn.textContent = 'Memindai…';
-                    doorSelect.disabled = true;
+                    startBtn.textContent = 'Menyiapkan…';
 
                     try {
                         const res = await fetch(startUrl, {
@@ -247,17 +273,82 @@
                         }
 
                         const data = await res.json();
-                        activeDoorId = data.door_id;
-                        activeDoorName = data.door_name;
-
-                        cancelBtn.classList.remove('hidden');
-                        setStatus(`Tempelkan kartu pada reader ${activeDoorName} (sisa ${data.remaining_seconds} detik).`, 'waiting');
-
-                        pollTimer = setInterval(pollStatus, 1000);
+                        beginPolling(data.door_id, data.door_name);
+                        setStatus(waitingLabel(data.door_name, data.remaining_seconds), 'waiting');
                     } catch (err) {
-                        stopPolling();
+                        stopPolling('Scan kartu');
                         setStatus(err.message || 'Gagal memulai mode scan. Periksa koneksi lalu coba lagi.', 'error');
                     }
+                }
+
+                async function pollStatus() {
+                    if (!isWaiting) return;
+
+                    try {
+                        const url = activeDoorId !== null
+                            ? `${statusUrl}?door_id=${encodeURIComponent(activeDoorId)}`
+                            : statusUrl;
+
+                        const res = await fetch(url, {
+                            headers: { 'Accept': 'application/json' },
+                        });
+                        if (!res.ok) return;
+
+                        const data = await res.json();
+
+                        if (data.status === 'waiting') {
+                            setStatus(waitingLabel(activeDoorName, data.remaining_seconds), 'waiting', false);
+                            return;
+                        }
+
+                        if (data.status === 'captured') {
+                            const capturedDoorId = data.door_id ?? activeDoorId;
+                            const capturedDoorName = data.door_name ?? (
+                                activeDoorName && activeDoorName !== 'semua reader' && activeDoorName !== 'mana saja'
+                                    ? activeDoorName
+                                    : ''
+                            );
+
+                            activeDoorId = null;
+                            stopPolling('Scan ulang');
+
+                            if (data.already_exists) {
+                                const holder = data.existing_holder ? ` (Pemilik: ${data.existing_holder})` : '';
+                                setStatus(`Kartu ${data.uid} sudah terdaftar di database${holder}.`, 'error');
+                                return;
+                            }
+
+                            uidInput.value = data.uid;
+                            checkDoorAccessCheckbox(capturedDoorId);
+
+                            const fromDoor = capturedDoorName ? ` dari ${capturedDoorName}` : '';
+                            setStatus(`Kartu ${data.uid} terbaca${fromDoor}.`, 'success');
+
+                            if (autoSaveCheckbox.checked) {
+                                setStatus(`Kartu ${data.uid} terbaca${fromDoor}. Menyimpan ke database…`, 'success');
+                                isSubmittingForm = true;
+                                cardForm.requestSubmit();
+                            } else {
+                                holderInput.focus();
+                            }
+                            return;
+                        }
+
+                        activeDoorId = null;
+                        stopPolling('Scan ulang');
+                        setStatus('Waktu scan habis. Tekan Scan ulang untuk menempelkan kartu lagi.', 'error');
+                    } catch (_) {
+                        // Biarkan polling berikutnya mencoba lagi
+                    }
+                }
+
+                startBtn.addEventListener('click', startEnrollment);
+
+                doorSelect.addEventListener('change', async () => {
+                    if (isWaiting) {
+                        await cancelEnrollment();
+                    }
+                    await startEnrollment();
                 });
 
                 cancelBtn.addEventListener('click', async () => {
@@ -267,6 +358,20 @@
                         statusLive.textContent = 'Mode scan dibatalkan.';
                     }
                 });
+
+                cardForm.addEventListener('submit', () => {
+                    isSubmittingForm = true;
+                });
+
+                window.addEventListener('pagehide', () => {
+                    if (isWaiting && !isSubmittingForm) {
+                        cancelEnrollment({ keepalive: true });
+                    }
+                });
+
+                if (autoEnroll) {
+                    beginPolling(initialDoorId, initialDoorName);
+                }
             })();
         </script>
     @endif

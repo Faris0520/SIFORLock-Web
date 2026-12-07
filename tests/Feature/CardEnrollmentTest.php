@@ -145,4 +145,114 @@ class CardEnrollmentTest extends TestCase
             ->assertOk()
             ->assertExactJson(['enrolling' => false]);
     }
+
+    public function test_opening_create_card_page_auto_starts_enrollment_on_all_doors(): void
+    {
+        $user = User::factory()->create();
+        $doorA = Door::factory()->create(['slug' => 'pintu-a', 'name' => 'Pintu A']);
+        $doorB = Door::factory()->create(['slug' => 'pintu-b', 'name' => 'Pintu B']);
+
+        $this->actingAs($user)
+            ->get(route('cards.create'))
+            ->assertOk();
+
+        $this->getJson('/api/v1/doors/pintu-a/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => true]);
+
+        $this->getJson('/api/v1/doors/pintu-b/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => true]);
+
+        // Kartu ditempelkan di pintu-b
+        $this->postJson('/api/v1/doors/pintu-b/enroll', ['uid' => '11:22:33:44'])
+            ->assertOk()
+            ->assertExactJson([
+                'captured' => true,
+                'uid' => '11223344',
+            ]);
+
+        // Status tanpa door_id mengembalikan UID & pintu asal, serta membatalkan pintu lain
+        $this->actingAs($user)
+            ->getJson(route('cards.enroll.status'))
+            ->assertOk()
+            ->assertExactJson([
+                'status' => 'captured',
+                'uid' => '11223344',
+                'door_id' => $doorB->id,
+                'door_name' => 'Pintu B',
+                'already_exists' => false,
+                'existing_holder' => null,
+            ]);
+
+        $this->getJson('/api/v1/doors/pintu-a/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => false]);
+
+        $this->assertNotNull($doorA);
+    }
+
+    public function test_start_and_cancel_without_door_id_targets_all_doors(): void
+    {
+        $user = User::factory()->create();
+        Door::factory()->create(['slug' => 'pintu-1']);
+        Door::factory()->create(['slug' => 'pintu-2']);
+
+        $this->actingAs($user)
+            ->postJson(route('cards.enroll.start'), ['door_id' => null])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'waiting',
+                'door_id' => null,
+                'door_name' => 'semua reader',
+            ]);
+
+        $this->getJson('/api/v1/doors/pintu-1/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => true]);
+
+        $this->getJson('/api/v1/doors/pintu-2/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => true]);
+
+        $this->actingAs($user)
+            ->deleteJson(route('cards.enroll.cancel'), ['door_id' => null])
+            ->assertOk()
+            ->assertExactJson(['status' => 'idle']);
+
+        $this->getJson('/api/v1/doors/pintu-1/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => false]);
+
+        $this->getJson('/api/v1/doors/pintu-2/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => false]);
+    }
+
+    public function test_storing_card_clears_active_enrollment_state(): void
+    {
+        $user = User::factory()->create();
+        $door = Door::factory()->create(['slug' => 'pintu-1']);
+
+        $this->actingAs($user)
+            ->get(route('cards.create'))
+            ->assertOk();
+
+        $this->getJson('/api/v1/doors/pintu-1/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => true]);
+
+        $this->actingAs($user)
+            ->post(route('cards.store'), [
+                'uid' => 'AABBCCDD',
+                'holder_name' => 'Ani',
+                'is_active' => '1',
+                'door_ids' => [$door->id],
+            ])
+            ->assertRedirect(route('cards.index'));
+
+        $this->getJson('/api/v1/doors/pintu-1/enroll')
+            ->assertOk()
+            ->assertExactJson(['enrolling' => false]);
+    }
 }
