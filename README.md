@@ -1,58 +1,67 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SIFORLock
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Dashboard dan API untuk kunci pintu ruang dosen. Pintu dibuka kartu RFID lewat ESP32 dan pembaca PN532, lalu terkunci lagi menurut waktu. Repositori ini adalah sisi server (Laravel 13, PHP 8.5). Firmware ESP32 tidak ada di sini.
 
-## About Laravel
+Spesifikasi lengkap ada di [docs/PRD.md](docs/PRD.md). Cara memasang di VPS yang sudah berisi proyek Laravel lain ada di [docs/hosting-vps.md](docs/hosting-vps.md).
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Menjalankan
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```powershell
+composer run setup
+php artisan db:seed
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+`composer run setup` memasang dependensi, menyalin `.env`, membuat kunci aplikasi, migrasi, dan membangun aset tampilan. Buka `http://127.0.0.1:8000`.
 
-## Contributing
+Akun lokal dari seeder, kata sandi keduanya `password`:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+- `faris@siforlock.test`
+- `dosen@siforlock.test`
 
-## Code of Conduct
+Ganti kata sandi itu sebelum server bisa dijangkau dari luar mesin ini.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Dashboard
 
-## Security Vulnerabilities
+Login sesi. Tidak ada halaman pendaftaran.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- Ringkasan jumlah kartu aktif dan total.
+- Pintu: nama, lokasi, lama terbuka, dan status aktif. Slug diisi sekali dan tidak berubah. Pintu yang belum pernah sinkron, atau sinkronnya lebih dari 48 jam, ditandai bermasalah.
+- Kartu: UID, nama pemilik, blokir, dan pintu mana yang boleh dibuka.
+- Log tap, terbaru di atas, bisa disaring per pintu.
 
-## License
+UID boleh diketik dengan titik dua, misalnya `04:18:C5:82:5F:2B:80`. Yang tersimpan `0418C5825F2B80`.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+## API untuk ESP32
+
+Tidak ada token. Pintu dikenali dari slug.
+
+`GET /api/v1/doors/pintu-1/sync`
+
+```json
+{
+  "server_time": "2026-11-30T03:00:12+07:00",
+  "unlock_seconds": 5,
+  "uids": ["A1B2C3D4", "0418C5825F2B80"]
+}
+```
+
+Pintu nonaktif tetap menjawab 200 dengan `uids` kosong. Slug yang tidak ada dijawab 404.
+
+`POST /api/v1/doors/pintu-1/logs`
+
+```json
+{
+  "logs": [
+    {"uid": "A1B2C3D4", "granted": true, "reason": "ok", "at": "2026-11-29T10:15:03+07:00"}
+  ]
+}
+```
+
+Jawaban sukses `{"accepted": 1}`. Paling banyak 100 entri. Alasan hanya `ok` atau `unknown_card`. Tanpa `at`, server memakai waktu penerimaan. Lebih dari 100 entri, atau alasan lain, dijawab 422 dan tidak ada baris yang ditulis.
+
+## Uji
+
+```powershell
+php artisan test
+```
