@@ -17,7 +17,7 @@ class AccessLogController extends Controller
             'doors' => Door::query()->orderBy('name')->get(),
             'selectedDoor' => $doorId > 0 ? $doorId : null,
             'logs' => AccessLog::query()
-                ->with('door')
+                ->with(['door:id,name', 'card:id,uid,holder_name'])
                 ->when($doorId > 0, fn ($query) => $query->where('door_id', $doorId))
                 ->orderByDesc('accessed_at')
                 ->orderByDesc('id')

@@ -1,22 +1,51 @@
 <x-layouts.app title="Masuk">
-    <form method="POST" action="{{ route('login') }}" class="mx-auto max-w-sm space-y-4">
-        @csrf
-        <h1 class="text-xl font-semibold">Masuk</h1>
-        <label class="block text-sm">
-            Email
-            <input name="email" type="email" value="{{ old('email') }}" required autofocus class="mt-1 w-full rounded-md border border-[#e3e3e0] bg-white px-3 py-2 dark:border-[#3E3E3A] dark:bg-[#161615]">
-        </label>
-        @error('email')
-            <p class="text-sm text-[#F53003]">{{ $message }}</p>
-        @enderror
-        <label class="block text-sm">
-            Kata sandi
-            <input name="password" type="password" required class="mt-1 w-full rounded-md border border-[#e3e3e0] bg-white px-3 py-2 dark:border-[#3E3E3A] dark:bg-[#161615]">
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-            <input name="remember" type="checkbox" value="1">
-            Ingat saya
-        </label>
-        <button type="submit" class="rounded-md bg-[#1b1b18] px-4 py-2 text-sm text-white dark:bg-[#eeeeec] dark:text-[#1C1C1A]">Masuk</button>
-    </form>
+    <section class="surface mx-auto mt-2 max-w-sm p-5 sm:mt-8 sm:p-7">
+        <div class="space-y-1">
+            <h1 class="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Masuk</h1>
+            <p class="text-sm text-ink-muted">Gunakan akun admin untuk mengelola pintu dan kartu RFID.</p>
+        </div>
+
+        <form method="POST" action="{{ route('login') }}" class="mt-6 space-y-4">
+            @csrf
+
+            <div>
+                <label for="login-email" class="block text-sm font-medium text-ink">Email</label>
+                <input
+                    id="login-email"
+                    name="email"
+                    type="email"
+                    inputmode="email"
+                    autocomplete="email"
+                    value="{{ old('email') }}"
+                    placeholder="admin@siforlock.test"
+                    required
+                    autofocus
+                    @if ($errors->has('email')) aria-invalid="true" aria-describedby="login-email-error" @endif
+                    class="field-input mt-1.5"
+                >
+                @error('email')
+                    <p id="login-email-error" role="alert" class="mt-1.5 text-sm font-medium text-danger">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="login-password" class="block text-sm font-medium text-ink">Kata sandi</label>
+                <input
+                    id="login-password"
+                    name="password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                    class="field-input mt-1.5"
+                >
+            </div>
+
+            <label class="flex min-h-11 items-center gap-3 text-sm text-ink">
+                <input name="remember" type="checkbox" value="1" class="h-5 w-5 shrink-0 rounded border-border-input accent-ink">
+                <span>Ingat saya di perangkat ini</span>
+            </label>
+
+            <button type="submit" class="btn-primary pressable w-full">Masuk</button>
+        </form>
+    </section>
 </x-layouts.app>

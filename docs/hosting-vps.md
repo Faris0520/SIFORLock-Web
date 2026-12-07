@@ -23,8 +23,8 @@ sudo mysql
 
 ```sql
 CREATE DATABASE siforlock CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'siforlock'@'localhost' IDENTIFIED BY '';
-GRANT ALL PRIVILEGES ON siforlock.* TO 'siforlock'@'localhost';
+CREATE USER 'siforlock'@'127.0.0.1' IDENTIFIED BY '';
+GRANT ALL PRIVILEGES ON siforlock.* TO 'siforlock'@'127.0.0.1';
 FLUSH PRIVILEGES;
 EXIT;
 ```

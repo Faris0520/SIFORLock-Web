@@ -31,4 +31,9 @@ class AccessLog extends Model
     {
         return $this->belongsTo(Door::class);
     }
+
+    public function card(): BelongsTo
+    {
+        return $this->belongsTo(Card::class, 'card_uid', 'uid');
+    }
 }
