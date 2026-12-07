@@ -3,7 +3,8 @@
         <h1 class="text-xl font-semibold">Kartu</h1>
         <a href="{{ route('cards.create') }}" class="rounded-md bg-[#1b1b18] px-4 py-2 text-sm text-white dark:bg-[#eeeeec] dark:text-[#1C1C1A]">Tambah kartu</a>
     </div>
-    <table class="mt-6 w-full text-left text-sm">
+    <div class="surface mt-6 overflow-x-auto px-4">
+    <table class="w-full text-left text-sm">
         <thead class="text-[#706f6c] dark:text-[#A1A09A]">
             <tr>
                 <th class="py-2 font-medium">UID</th>
@@ -36,4 +37,5 @@
             @endforelse
         </tbody>
     </table>
+    </div>
 </x-layouts.app>

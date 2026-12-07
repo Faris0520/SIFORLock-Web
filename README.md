@@ -2,7 +2,7 @@
 
 Dashboard dan API untuk kunci pintu ruang dosen. Pintu dibuka kartu RFID lewat ESP32 dan pembaca PN532, lalu terkunci lagi menurut waktu. Repositori ini adalah sisi server (Laravel 13, PHP 8.5). Firmware ESP32 tidak ada di sini.
 
-Spesifikasi lengkap ada di [docs/PRD.md](docs/PRD.md).
+Spesifikasi lengkap ada di [docs/PRD.md](docs/PRD.md). Cara memasang di VPS yang sudah berisi proyek Laravel lain ada di [docs/hosting-vps.md](docs/hosting-vps.md).
 
 ## Menjalankan
 

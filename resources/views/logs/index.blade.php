@@ -10,9 +10,10 @@
                 @endforeach
             </select>
         </label>
-        <button type="submit" class="rounded-md border border-[#e3e3e0] px-4 py-2 dark:border-[#3E3E3A]">Saring</button>
+        <button type="submit" class="rounded-md border border-[#e3e3e0] bg-white px-4 py-2">Saring</button>
     </form>
-    <table class="mt-6 w-full text-left text-sm">
+    <div class="surface mt-6 overflow-x-auto px-4">
+    <table class="w-full text-left text-sm">
         <thead class="text-[#706f6c] dark:text-[#A1A09A]">
             <tr>
                 <th class="py-2 font-medium">Waktu</th>
@@ -36,5 +37,6 @@
             @endforelse
         </tbody>
     </table>
+    </div>
     <div class="mt-4">{{ $logs->links() }}</div>
 </x-layouts.app>

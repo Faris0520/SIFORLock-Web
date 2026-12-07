@@ -11,19 +11,30 @@
             @vite(['resources/css/app.css', 'resources/js/app.js'])
         @endif
     </head>
-    <body class="min-h-screen bg-[#FDFDFC] text-[#1b1b18] antialiased dark:bg-[#0a0a0a] dark:text-[#EDEDEC]">
-        <header class="border-b border-[#e3e3e0] dark:border-[#3E3E3A]">
-            <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
-                <a href="{{ route('dashboard') }}" class="text-sm font-semibold tracking-wide">SIFORLock</a>
+    <body class="sky antialiased">
+        <header class="sky-bar">
+            <div class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <a href="{{ route('dashboard') }}" class="rounded-md px-2.5 py-2 text-sm font-semibold tracking-wide focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c2430]">SIFORLock</a>
                 @auth
-                    <nav class="flex flex-wrap items-center gap-4 text-sm">
-                        <a href="{{ route('dashboard') }}">Ringkasan</a>
-                        <a href="{{ route('doors.index') }}">Pintu</a>
-                        <a href="{{ route('cards.index') }}">Kartu</a>
-                        <a href="{{ route('logs.index') }}">Log</a>
+                    <nav class="flex flex-wrap items-center gap-1 text-sm">
+                        @foreach ([
+                            ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Ringkasan'],
+                            ['route' => 'doors.index', 'match' => 'doors.*', 'label' => 'Pintu'],
+                            ['route' => 'cards.index', 'match' => 'cards.*', 'label' => 'Kartu'],
+                            ['route' => 'logs.index', 'match' => 'logs.*', 'label' => 'Log'],
+                        ] as $link)
+                            <a
+                                href="{{ route($link['route']) }}"
+                                @class([
+                                    'rounded-md px-2.5 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c2430]',
+                                    'bg-white/90 font-medium text-[#1c2430]' => request()->routeIs($link['match']),
+                                    'text-[#243140] hover:bg-white/70' => ! request()->routeIs($link['match']),
+                                ])
+                            >{{ $link['label'] }}</a>
+                        @endforeach
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
-                            <button type="submit" class="text-[#706f6c] dark:text-[#A1A09A]">Keluar</button>
+                            <button type="submit" class="rounded-md px-2.5 py-2 text-[#3d4c5c] hover:bg-white/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c2430]">Keluar</button>
                         </form>
                     </nav>
                 @endauth
