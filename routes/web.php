@@ -4,6 +4,7 @@ use App\Http\Controllers\AccessLogController;
 use App\Http\Controllers\CardController;
 use App\Http\Controllers\CardEnrollmentController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\DoorController;
 use App\Http\Controllers\LoginController;
 use Illuminate\Support\Facades\Route;
@@ -24,5 +25,8 @@ Route::middleware('auth')->group(function () {
     Route::get('cards/enroll/status', [CardEnrollmentController::class, 'status'])->name('cards.enroll.status');
     Route::delete('cards/enroll', [CardEnrollmentController::class, 'cancel'])->name('cards.enroll.cancel');
     Route::resource('cards', CardController::class)->except(['show']);
+    Route::get('devices', [DeviceController::class, 'index'])->name('devices.index');
+    Route::get('devices/status', [DeviceController::class, 'status'])->name('devices.status');
+    Route::post('devices/{door}/sync', [DeviceController::class, 'sync'])->name('devices.sync');
     Route::get('logs', [AccessLogController::class, 'index'])->name('logs.index');
 });

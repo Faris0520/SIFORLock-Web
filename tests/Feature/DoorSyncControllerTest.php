@@ -73,4 +73,100 @@ class DoorSyncControllerTest extends TestCase
     {
         $this->getJson('/api/v1/doors/tidak-ada/sync')->assertNotFound();
     }
+
+    public function test_returns_304_when_etag_matches_and_still_updates_last_sync_at(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-11-30 03:00:00', 'Asia/Jakarta'));
+
+        $door = Door::factory()->create([
+            'slug' => 'pintu-1',
+            'unlock_seconds' => 5,
+        ]);
+        $card = Card::factory()->create([
+            'uid' => 'A1B2C3D4',
+            'is_active' => true,
+        ]);
+        $door->cards()->attach($card);
+
+        $initial = $this->getJson('/api/v1/doors/pintu-1/sync')
+            ->assertOk()
+            ->assertHeader('X-Server-Time', '2026-11-30T03:00:00+07:00');
+
+        $etag = $initial->headers->get('ETag');
+        $this->assertNotNull($etag);
+
+        Carbon::setTestNow(Carbon::parse('2026-11-30 03:05:00', 'Asia/Jakarta'));
+
+        $this->withHeader('If-None-Match', $etag)
+            ->getJson('/api/v1/doors/pintu-1/sync')
+            ->assertStatus(304)
+            ->assertHeader('ETag', $etag)
+            ->assertHeader('X-Server-Time', '2026-11-30T03:05:00+07:00');
+
+        $this->assertTrue($door->refresh()->last_sync_at->equalTo(now()));
+    }
+
+    public function test_returns_200_with_new_etag_immediately_when_a_new_card_is_added(): void
+    {
+        $door = Door::factory()->create([
+            'slug' => 'pintu-1',
+            'unlock_seconds' => 5,
+        ]);
+        $firstCard = Card::factory()->create([
+            'uid' => 'A1B2C3D4',
+            'is_active' => true,
+        ]);
+        $door->cards()->attach($firstCard);
+
+        $initial = $this->getJson('/api/v1/doors/pintu-1/sync')->assertOk();
+        $oldEtag = $initial->headers->get('ETag');
+
+        $newCard = Card::factory()->create([
+            'uid' => '11223344',
+            'is_active' => true,
+        ]);
+        $door->cards()->attach($newCard);
+
+        $updated = $this->withHeader('If-None-Match', $oldEtag)
+            ->getJson('/api/v1/doors/pintu-1/sync')
+            ->assertOk()
+            ->assertJsonPath('uids', ['11223344', 'A1B2C3D4']);
+
+        $this->assertNotSame($oldEtag, $updated->headers->get('ETag'));
+    }
+
+    public function test_returns_200_with_new_etag_when_unlock_seconds_or_card_status_changes(): void
+    {
+        $door = Door::factory()->create([
+            'slug' => 'pintu-1',
+            'unlock_seconds' => 5,
+        ]);
+        $card = Card::factory()->create([
+            'uid' => 'A1B2C3D4',
+            'is_active' => true,
+        ]);
+        $door->cards()->attach($card);
+
+        $initial = $this->getJson('/api/v1/doors/pintu-1/sync')->assertOk();
+        $etag1 = $initial->headers->get('ETag');
+
+        $door->update(['unlock_seconds' => 8]);
+
+        $afterUnlockChange = $this->withHeader('If-None-Match', $etag1)
+            ->getJson('/api/v1/doors/pintu-1/sync')
+            ->assertOk()
+            ->assertJsonPath('unlock_seconds', 8);
+
+        $etag2 = $afterUnlockChange->headers->get('ETag');
+        $this->assertNotSame($etag1, $etag2);
+
+        $card->update(['is_active' => false]);
+
+        $afterCardBlock = $this->withHeader('If-None-Match', $etag2)
+            ->getJson('/api/v1/doors/pintu-1/sync')
+            ->assertOk()
+            ->assertJsonPath('uids', []);
+
+        $this->assertNotSame($etag2, $afterCardBlock->headers->get('ETag'));
+    }
 }

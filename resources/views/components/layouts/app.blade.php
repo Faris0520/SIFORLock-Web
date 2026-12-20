@@ -5,6 +5,7 @@
         ['route' => 'dashboard', 'match' => 'dashboard', 'label' => 'Ringkasan', 'icon' => 'overview'],
         ['route' => 'doors.index', 'match' => 'doors.*', 'label' => 'Pintu', 'icon' => 'door'],
         ['route' => 'cards.index', 'match' => 'cards.*', 'label' => 'Kartu', 'icon' => 'card'],
+        ['route' => 'devices.index', 'match' => 'devices.*', 'label' => 'Perangkat', 'icon' => 'device'],
         ['route' => 'logs.index', 'match' => 'logs.*', 'label' => 'Log', 'icon' => 'log'],
     ];
 @endphp
@@ -80,7 +81,7 @@
 
         @auth
             <nav aria-label="Navigasi mobile" class="sky-bottom-nav md:hidden">
-                <div class="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 py-1.5">
+                <div class="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
                     @foreach ($navLinks as $link)
                         @php($active = request()->routeIs($link['match']))
                         <a
@@ -110,6 +111,11 @@
                                     <rect x="2.5" y="5" width="19" height="14" rx="2" />
                                     <path d="M2.5 10h19" />
                                     <path d="M6.5 15h4" />
+                                </svg>
+                            @elseif ($link['icon'] === 'device')
+                                <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ $active ? '2.1' : '1.75' }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                                    <path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" />
                                 </svg>
                             @else
                                 <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ $active ? '2.1' : '1.75' }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
