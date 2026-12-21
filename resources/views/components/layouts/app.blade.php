@@ -81,7 +81,10 @@
 
         @auth
             <nav aria-label="Navigasi mobile" class="sky-bottom-nav md:hidden">
-                <div class="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 py-1.5">
+                <div
+                    class="mx-auto grid max-w-lg gap-1 px-2 py-1.5"
+                    style="grid-template-columns: repeat({{ count($navLinks) }}, minmax(0, 1fr))"
+                >
                     @foreach ($navLinks as $link)
                         @php($active = request()->routeIs($link['match']))
                         <a

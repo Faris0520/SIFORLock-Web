@@ -25,6 +25,20 @@ class DashboardControllerTest extends TestCase
             ->assertSee('Total: 2');
     }
 
+    public function test_mobile_navigation_gets_one_column_per_link_from_an_inline_style(): void
+    {
+        $html = $this->actingAs(User::factory()->create())
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->getContent();
+
+        preg_match('/<nav aria-label="Navigasi mobile".*?<\/nav>/s', $html, $nav);
+
+        $this->assertSame(5, substr_count($nav[0], 'aria-hidden="true"'));
+        $this->assertStringContainsString('grid-template-columns: repeat(5, minmax(0, 1fr))', $nav[0]);
+        $this->assertStringNotContainsString('grid-cols-5', $nav[0]);
+    }
+
     public function test_offers_an_open_button_only_for_doors_that_can_be_opened(): void
     {
         $online = Door::factory()->create(['name' => 'Ruang Dosen']);
