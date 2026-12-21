@@ -150,7 +150,8 @@
         color: var(--color-surface-solid);
     }
 
-    .btn-primary:disabled {
+    .btn-primary:disabled,
+    .btn-danger-outline:disabled {
         opacity: 0.55;
     }
 

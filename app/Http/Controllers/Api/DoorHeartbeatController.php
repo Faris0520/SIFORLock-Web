@@ -22,6 +22,7 @@ class DoorHeartbeatController extends Controller
             'sync_required' => DoorDevice::isSyncRequested($door)
                 || ! $door->matchesSyncEtag($report['etag'] ?? null),
             'open_door' => DoorDevice::claimOpenRequest($door),
+            'lock_command' => DoorDevice::claimLockCommand($door),
         ]);
     }
 }

@@ -22,6 +22,15 @@ class DoorDevice
      */
     public const OPEN_REQUEST_TTL_SECONDS = 12;
 
+    /**
+     * Perintah matikan/hidupkan kunci berlaku sama singkatnya dengan perintah buka.
+     */
+    public const LOCK_COMMAND_TTL_SECONDS = 12;
+
+    public const LOCK_COMMAND_DISABLE = 'disable';
+
+    public const LOCK_COMMAND_ENABLE = 'enable';
+
     private static function statusKey(Door $door): string
     {
         return "door_device:{$door->id}:status";
@@ -30,6 +39,11 @@ class DoorDevice
     private static function syncRequestKey(Door $door): string
     {
         return "door_device:{$door->id}:sync_request";
+    }
+
+    private static function lockCommandKey(Door $door): string
+    {
+        return "door_device:{$door->id}:lock_command";
     }
 
     /**
@@ -108,6 +122,56 @@ class DoorDevice
     }
 
     /**
+     * Status kunci menurut laporan ESP32 terakhir: true = kunci dimatikan (pintu terbuka terus),
+     * false = kunci aktif, null = firmware belum melaporkan status kunci.
+     */
+    public static function lockDisabled(Door $door): ?bool
+    {
+        $value = self::lastReport($door)['lock_disabled'] ?? null;
+
+        return is_bool($value) ? $value : null;
+    }
+
+    /**
+     * Titipkan perintah matikan (true) atau hidupkan (false) kunci untuk heartbeat berikutnya.
+     * Perintah baru menggantikan perintah yang masih menunggu.
+     */
+    public static function requestLockDisabled(Door $door, bool $disabled): void
+    {
+        Cache::put(
+            self::lockCommandKey($door),
+            $disabled ? self::LOCK_COMMAND_DISABLE : self::LOCK_COMMAND_ENABLE,
+            now()->addSeconds(self::LOCK_COMMAND_TTL_SECONDS),
+        );
+    }
+
+    public static function pendingLockCommand(Door $door): ?string
+    {
+        $command = Cache::get(self::lockCommandKey($door));
+
+        return is_string($command) ? $command : null;
+    }
+
+    /**
+     * Dipanggil saat heartbeat. Perintah diambil dari cache (pull), jadi hanya diserahkan sekali.
+     * Perintah matikan untuk pintu yang sudah dinonaktifkan dibuang.
+     */
+    public static function claimLockCommand(Door $door): ?string
+    {
+        $command = Cache::pull(self::lockCommandKey($door));
+
+        if (! is_string($command)) {
+            return null;
+        }
+
+        if ($command === self::LOCK_COMMAND_DISABLE && ! $door->is_active) {
+            return null;
+        }
+
+        return $command;
+    }
+
+    /**
      * Perintah buka terakhir untuk pintu ini. `sent` berarti sudah diserahkan ke ESP32 lewat
      * heartbeat, bukan bukti pintu benar-benar terbuka.
      *
@@ -142,32 +206,55 @@ class DoorDevice
         ];
     }
 
-    private static function openNote(Door $door, bool $online): string
+    private static function openNote(Door $door, bool $online, ?bool $lockDisabled): string
     {
         return match (true) {
             ! $door->is_active => 'Pintu nonaktif. Aktifkan lewat halaman Pintu.',
             ! $online => 'ESP32 offline. Tombol aktif lagi saat perangkat terhubung.',
+            $lockDisabled === true => 'Kunci sedang dimatikan, jadi pintu terbuka terus. Tekan "Hidupkan kunci" atau tombol reset di ESP32 untuk mengunci lagi.',
             default => '',
         };
     }
 
     /**
+     * @return array{disabled: bool|null, pending: string|null, can_disable: bool, can_enable: bool, badge: string}
+     */
+    private static function lockState(Door $door, bool $online): array
+    {
+        $disabled = self::lockDisabled($door);
+
+        return [
+            'disabled' => $disabled,
+            'pending' => self::pendingLockCommand($door),
+            'can_disable' => $online && $door->is_active && $disabled === false,
+            'can_enable' => $online && $disabled === true,
+            'badge' => match ($disabled) {
+                true => 'Kunci dimatikan',
+                false => 'Kunci aktif',
+                null => 'Status kunci belum diketahui',
+            },
+        ];
+    }
+
+    /**
      * Data siap tampil untuk halaman perangkat, dipakai oleh Blade dan polling JSON.
      *
-     * @return array{id: int, online: bool, active: bool, can_open: bool, open_note: string, open: array{id: int, state: string, summary: string}|null, sync_pending: bool, badge: string, note: string, fields: array<string, string>}
+     * @return array{id: int, online: bool, active: bool, can_open: bool, open_note: string, open: array{id: int, state: string, summary: string}|null, lock: array{disabled: bool|null, pending: string|null, can_disable: bool, can_enable: bool, badge: string}, sync_pending: bool, badge: string, note: string, fields: array<string, string>}
      */
     public static function summary(Door $door): array
     {
         $report = self::lastReport($door);
         $online = self::isOnline($door);
+        $lock = self::lockState($door, $online);
 
         return [
             'id' => $door->id,
             'online' => $online,
             'active' => $door->is_active,
-            'can_open' => $online && $door->is_active,
-            'open_note' => self::openNote($door, $online),
+            'can_open' => $online && $door->is_active && $lock['disabled'] !== true,
+            'open_note' => self::openNote($door, $online, $lock['disabled']),
             'open' => self::openState($door),
+            'lock' => $lock,
             'sync_pending' => self::isSyncRequested($door),
             'badge' => $online ? 'Online' : 'Offline',
             'note' => match (true) {
@@ -188,6 +275,11 @@ class DoorDevice
                     null => '-',
                     true => 'Siap',
                     false => 'Tidak merespons',
+                },
+                'Kunci' => match ($lock['disabled']) {
+                    null => '-',
+                    true => 'Dimatikan (pintu terbuka terus)',
+                    false => 'Aktif',
                 },
                 'Log tertunda' => self::formatValue($report['pending_logs'] ?? null),
                 'Alamat IP' => self::formatValue($report['ip'] ?? null),

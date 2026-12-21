@@ -25,6 +25,7 @@ class StoreDoorHeartbeatRequest extends FormRequest
             'reader_ok' => ['nullable', 'boolean:strict'],
             'card_count' => ['nullable', 'integer', 'min:0'],
             'pending_logs' => ['nullable', 'integer', 'min:0'],
+            'lock_disabled' => ['nullable', 'boolean:strict'],
         ];
     }
 }

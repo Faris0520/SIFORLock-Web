@@ -54,12 +54,14 @@ Respons menyertakan header `ETag` dan `X-Server-Time`. Jika ESP32 mengirim `If-N
 `POST /api/v1/doors/pintu-1/heartbeat`
 
 ```json
-{"etag": "\"...\"", "ip": "192.168.1.12", "rssi": -58, "uptime_seconds": 3720, "reader_ok": true, "card_count": 3, "pending_logs": 0}
+{"etag": "\"...\"", "ip": "192.168.1.12", "rssi": -58, "uptime_seconds": 3720, "reader_ok": true, "card_count": 3, "pending_logs": 0, "lock_disabled": false}
 ```
 
-Dikirim ESP32 setiap 3 detik. Semua kolom opsional, `etag` diambil dari `/sync` terakhir. Jawabannya `{"enrolling": false, "sync_required": false, "open_door": false}`. `sync_required` bernilai `true` jika `etag` tidak cocok dengan data terkini atau tombol sinkron di halaman Perangkat ditekan, lalu ESP32 memanggil `/sync`.
+Dikirim ESP32 setiap 3 detik. Semua kolom opsional, `etag` diambil dari `/sync` terakhir. Jawabannya `{"enrolling": false, "sync_required": false, "open_door": false, "lock_command": null}`. `sync_required` bernilai `true` jika `etag` tidak cocok dengan data terkini atau tombol sinkron di halaman Perangkat ditekan, lalu ESP32 memanggil `/sync`.
 
 `open_door` bernilai `true` satu kali setelah tombol "Buka pintu" di Ringkasan ditekan, lalu ESP32 membuka kunci selama `unlock_seconds` seperti saat kartu valid ditempel. Perintah berlaku 12 detik dan hanya diserahkan sekali, jadi heartbeat berikutnya kembali `false`. ESP32 yang baru terhubung lagi tidak menjalankan perintah lama. Server tidak menerima konfirmasi bahwa pintu benar-benar terbuka, hanya bahwa perintah sudah diserahkan.
+
+`lock_command` berisi `"disable"` atau `"enable"` satu kali setelah tombol "Matikan kunci" atau "Hidupkan kunci" di Ringkasan ditekan, selain itu `null`. Saat menerima `"disable"`, ESP32 membiarkan relay menyala (pintu terbuka terus) dan menyimpan status ini di NVS, sehingga tetap berlaku setelah listrik padam. Kunci aktif lagi saat ESP32 menerima `"enable"` atau tombol reset ESP32 ditekan. Perintah berlaku 12 detik dan hanya diserahkan sekali, dan perintah `"disable"` untuk pintu nonaktif dibuang. ESP32 melaporkan status kunci yang sebenarnya lewat `lock_disabled` di setiap heartbeat, dan dashboard menampilkan status dari laporan itu, termasuk saat kunci dihidupkan lewat tombol fisik.
 
 `POST /api/v1/doors/pintu-1/logs`
 
