@@ -25,9 +25,10 @@ Ganti kata sandi itu sebelum server bisa dijangkau dari luar mesin ini.
 
 Login sesi. Tidak ada halaman pendaftaran.
 
-- Ringkasan jumlah kartu aktif dan total.
+- Ringkasan: tombol buka pintu per pintu, dan jumlah kartu aktif dan total. Tombol hanya aktif jika pintunya aktif dan ESP32-nya online. Setiap perintah dicatat di tabel `remote_unlocks` beserta akun yang menekannya.
 - Pintu: nama, lokasi, lama terbuka, dan status aktif. Slug diisi sekali dan tidak berubah. Pintu yang belum pernah sinkron, atau sinkronnya lebih dari 48 jam, ditandai bermasalah.
 - Kartu: UID, nama pemilik, blokir, dan pintu mana yang boleh dibuka.
+- Perangkat: status ESP32 tiap pintu dan tombol untuk memintanya sinkron sekarang.
 - Log tap, terbaru di atas, bisa disaring per pintu.
 
 UID boleh diketik dengan titik dua, misalnya `04:18:C5:82:5F:2B:80`. Yang tersimpan `0418C5825F2B80`.
@@ -47,6 +48,18 @@ Tidak ada token. Pintu dikenali dari slug.
 ```
 
 Pintu nonaktif tetap menjawab 200 dengan `uids` kosong. Slug yang tidak ada dijawab 404.
+
+Respons menyertakan header `ETag` dan `X-Server-Time`. Jika ESP32 mengirim `If-None-Match` yang cocok dengan `ETag` terkini, server menjawab `304 Not Modified` tanpa body sambil tetap memperbarui `last_sync_at`.
+
+`POST /api/v1/doors/pintu-1/heartbeat`
+
+```json
+{"etag": "\"...\"", "ip": "192.168.1.12", "rssi": -58, "uptime_seconds": 3720, "reader_ok": true, "card_count": 3, "pending_logs": 0}
+```
+
+Dikirim ESP32 setiap 3 detik. Semua kolom opsional, `etag` diambil dari `/sync` terakhir. Jawabannya `{"enrolling": false, "sync_required": false, "open_door": false}`. `sync_required` bernilai `true` jika `etag` tidak cocok dengan data terkini atau tombol sinkron di halaman Perangkat ditekan, lalu ESP32 memanggil `/sync`.
+
+`open_door` bernilai `true` satu kali setelah tombol "Buka pintu" di Ringkasan ditekan, lalu ESP32 membuka kunci selama `unlock_seconds` seperti saat kartu valid ditempel. Perintah berlaku 12 detik dan hanya diserahkan sekali, jadi heartbeat berikutnya kembali `false`. ESP32 yang baru terhubung lagi tidak menjalankan perintah lama. Server tidak menerima konfirmasi bahwa pintu benar-benar terbuka, hanya bahwa perintah sudah diserahkan.
 
 `POST /api/v1/doors/pintu-1/logs`
 
