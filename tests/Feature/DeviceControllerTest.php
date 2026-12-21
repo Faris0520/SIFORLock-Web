@@ -22,7 +22,7 @@ class DeviceControllerTest extends TestCase
 
         $this->postJson('/api/v1/doors/pintu-1/heartbeat', ['etag' => $etag])
             ->assertOk()
-            ->assertExactJson(['enrolling' => false, 'sync_required' => false]);
+            ->assertExactJson(['enrolling' => false, 'sync_required' => false, 'open_door' => false]);
 
         $this->actingAs(User::factory()->create())
             ->delete(route('cards.destroy', $card))
@@ -30,7 +30,7 @@ class DeviceControllerTest extends TestCase
 
         $this->postJson('/api/v1/doors/pintu-1/heartbeat', ['etag' => $etag])
             ->assertOk()
-            ->assertExactJson(['enrolling' => false, 'sync_required' => true]);
+            ->assertExactJson(['enrolling' => false, 'sync_required' => true, 'open_door' => false]);
 
         $this->withHeader('If-None-Match', $etag)
             ->getJson('/api/v1/doors/pintu-1/sync')
@@ -81,7 +81,7 @@ class DeviceControllerTest extends TestCase
             ->assertOk();
 
         $this->postJson('/api/v1/doors/pintu-1/heartbeat', ['etag' => $door->syncEtag()])
-            ->assertExactJson(['enrolling' => true, 'sync_required' => false]);
+            ->assertExactJson(['enrolling' => true, 'sync_required' => false, 'open_door' => false]);
     }
 
     public function test_status_shows_the_report_and_turns_offline_when_heartbeats_stop(): void

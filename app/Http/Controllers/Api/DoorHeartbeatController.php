@@ -21,6 +21,7 @@ class DoorHeartbeatController extends Controller
             'enrolling' => CardEnrollment::isWaiting($door),
             'sync_required' => DoorDevice::isSyncRequested($door)
                 || ! $door->matchesSyncEtag($report['etag'] ?? null),
+            'open_door' => DoorDevice::claimOpenRequest($door),
         ]);
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Card;
+use App\Models\Door;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -12,6 +13,7 @@ class DashboardController extends Controller
         return view('dashboard', [
             'activeCards' => Card::query()->where('is_active', true)->count(),
             'totalCards' => Card::query()->count(),
+            'doors' => Door::query()->orderBy('name')->get(),
         ]);
     }
 }

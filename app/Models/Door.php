@@ -39,6 +39,11 @@ class Door extends Model
         return $this->hasMany(AccessLog::class);
     }
 
+    public function remoteUnlocks(): HasMany
+    {
+        return $this->hasMany(RemoteUnlock::class);
+    }
+
     /**
      * UID yang boleh membuka pintu ini. Pintu nonaktif tidak punya UID yang diizinkan.
      *
